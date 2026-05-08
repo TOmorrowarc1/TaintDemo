@@ -144,12 +144,13 @@ The result object exposes:
 
 ## Project layout
 
-This repository currently follows a small Maven layout:
+This repository currently follows a small Maven layout with design notes grouped under `docs/`:
 
 - `src/main/java/taint/example/Main.java` — demo entry point
 - `pom.xml` — Maven build definition
-- `Jimple.md` — notes about SootUp and Jimple IR
-- `Taint.md` — notes about taint analysis concepts
+- `docs/Jimple.md` — notes about SootUp and Jimple IR
+- `docs/Taint.md` — notes about taint analysis concepts
+- `docs/Module.md` — notes about module layout and type system
 
 The project is intentionally small so that the taint engine can be added incrementally.
 
@@ -163,7 +164,7 @@ SootUp provides the foundation for analyzing compiled Java:
 - extracting method bodies in Jimple IR,
 - exposing statement graphs for taint propagation analysis.
   
-For more APIs and details on SootUp, see the `Jimple.md` notes.
+For more APIs and details on SootUp, see the `docs/Jimple.md` notes.
 
 ---
 
@@ -188,4 +189,6 @@ To keep the project lightweight, it does **not** currently support:
 - complex interprocedural summaries,
 - reflection modeling,
 - framework-specific callbacks.
+
+For a fuller description of the intended layout and type split, see `docs/Module.md`.
 
