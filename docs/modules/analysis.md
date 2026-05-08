@@ -85,7 +85,7 @@ Convergence: Loop terminates when all states stabilize (no more changes).
 
 ## 5. Source and Sink Detection
 
-- **Sources**: User declares via API (see api.md), adapter assigns ids via SourceSinkRegistrar.
+- **Sources**: User declares via API (see api.md), adapter assigns ids via SourceSinkInitializer.
 - **Sink Detection**: During transfer, check `arguments()` of invoke stmts; if tainted, record source-sink pair.
 - **Result**: AnalysisResult maps source ids to sink ids.
 

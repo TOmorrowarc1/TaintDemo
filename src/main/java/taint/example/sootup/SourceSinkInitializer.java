@@ -1,13 +1,20 @@
 package taint.example.sootup;
 
+import java.nio.file.Path;
 import taint.example.api.DataValue;
 
 /**
  * Optional extension allowing the analysis to allocate ids for sources and sinks
- * at the beginning of analysis. Adapter may implement this to coordinate
- * id allocation between the analysis and the repository.
+ * and initialize the adapter view before analysis runs.
  */
-public interface SourceSinkRegistrar {
+public interface SourceSinkInitializer {
+    /**
+     * Initialize the adapter/view using the path to the program binary or classes root.
+     * Called once before analysis starts.
+     * @param binaryPath path to the binary or classes root
+     */
+    void initialize(Path binaryPath);
+
     /**
      * Register a source DataValue with allocated id and return the updated DataValue with id.
      * @param source source DataValue (may or may not have id)

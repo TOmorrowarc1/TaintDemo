@@ -30,11 +30,11 @@ Description: Compact adapter contracts for the SootUp backend. The package now e
 
 ## Registration & ID Allocation
 
-- `SourceSinkRegistrar` (optional) — allows the analysis layer to coordinate id allocation for sources and sinks. Adapter may implement this to ensure stable id mapping across the entire analysis session.
+ `SourceSinkInitializer` (optional) — allows the analysis layer to coordinate id allocation for sources and sinks and initialize the adapter view. Adapter may implement this to ensure stable id mapping across the entire analysis session.
 
 ## Why this contract
 
-- Keeps the public surface intentionally small and id-based.
+ Adapter may optionally implement `SourceSinkInitializer` to coordinate id assignment with the analysis layer at startup.
 - Analysis gets exactly what it needs: use/def, CFG edges, value types, and optional semantic views when available.
 - Control-flow analysis (ipdom, postdominance) is responsibility of the analysis layer, not sootup. This keeps sootup focused on raw IR representation.
 
