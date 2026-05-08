@@ -9,4 +9,6 @@ public interface BinaryProgramView {
     List<BinaryClassModel> classes();
 
     Optional<BinaryClassModel> findClass(String className);
+
+    Optional<BinaryMethodModel> findMethod(Ids.MethodId methodId);
 }
