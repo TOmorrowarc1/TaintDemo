@@ -136,8 +136,7 @@ AnalysisResult result = analysis.run();
 
 The result object exposes:
 - whether any source-to-sink flow was detected,
-- which sources reached which sinks,
-- propagation paths (traces of statements and method calls),
+- which sources reached which sinks (pair-only; the current public API records source/sink ids and mappings but does not reconstruct statement-level paths),
 - summary statistics (number of flows, methods involved, etc.).
 
 ---

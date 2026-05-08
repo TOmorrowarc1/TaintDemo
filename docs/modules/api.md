@@ -1,48 +1,41 @@
 # taint.example.api
 
-描述：用户-facing 的配置与运行接口。该包暴露简洁的构建/运行契约，屏蔽 SootUp 细节。
+Description: User-facing configuration and execution contracts. The public surface is intentionally minimal: declare source and sink data values, then call `run()` to get an id-based result.
 
-公共接口概览：
-
-- `TaintConfiguration`
-  - `List<Source> sources()` — 返回已注册的 source 列表
-  - `List<Sink> sinks()` — 返回已注册的 sink 列表
+## Interface Overview
 
 - `TaintAnalysis extends TaintConfiguration`
-  - `AnalysisResult run()` — 执行分析并返回结果
+  - `TaintAnalysis addSource(DataValue source)`
+  - `TaintAnalysis addSink(DataValue sink)`
+  - `AnalysisResult run()`
 
-- `Source`（抽象）
-  - `SourceKind kind()` — 来源类型（PARAMETER/RETURN_VALUE/TYPE）
-  - `String className()` — 目标类全名
-  - `String methodName()` — 方法名或签名片段
-  - `int parameterIndex()` — 参数索引（默认 -1）
-  - `String typeName()` — 当 `kind==TYPE` 时使用
-
-- `Sink`（抽象）
-  - `SinkKind kind()` — 汇点类型（PARAMETER/RETURN_VALUE）
+- `DataValue`
+  - `Ids.ValueId id()` (may be absent for user-declared values before allocation)
+  - `boolean hasId()`
   - `String className()`
   - `String methodName()`
-  - `int parameterIndex()` — 参数索引（默认 -1）
+  - `int parameterIndex()`
+  - `DataValue withId(Ids.ValueId id)`
 
 - `AnalysisResult`
-  - `boolean hasFlows()` — 是否存在源到汇的流
-  - `List<TaintFlow> flows()` — 检出的流列表
-  - `int flowCount()` — 默认实现返回 `flows().size()`
+  - `boolean hasFlow()`
+  - `Map<Ids.ValueId, DataValue> valuesById()`
+  - `Map<Ids.ValueId, Set<Ids.ValueId>> sourceToSinkIds()`
+  - `Map<Ids.ValueId, Set<Ids.ValueId>> sinkToSourceIds()`
+  - `Set<Ids.ValueId> sourceIds()`
+  - `Set<Ids.ValueId> sinkIds()`
+  - `Optional<DataValue> value(Ids.ValueId id)`
 
-- `TaintFlow`
-  - `Source source()`
-  - `Sink sink()`
-  - `List<String> trace()` — 简单文本化的路径/语句追踪
+## Result Semantics
 
-示例用法（伪代码）：
+The analysis result is id-based and bidirectional.
 
-TaintAnalysis cfg = TaintAnalysis.builder()
-  .addSource(...)
-  .addSink(...)
-  .build();
+- `sourceToSinkIds()` answers which sinks are reachable from a source id.
+- `sinkToSourceIds()` answers which sources can reach a sink id.
+- `valuesById()` preserves the original data descriptions for both sources and sinks.
 
-AnalysisResult r = cfg.run();
+## Design Notes
 
-设计要点：
-- 保持接口不可侵入，允许未来替换底层实现（SootUp 或其他 IR）。
-- `Source`/`Sink` 保持仅包含声明性数据，逻辑由分析层实现。
+- `DataValue` is the only public data carrier.
+- The analysis engine allocates ids and keeps them in the result.
+- The report layer can reconstruct human-readable answers from `AnalysisResult`.

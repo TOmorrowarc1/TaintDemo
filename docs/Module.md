@@ -37,19 +37,7 @@ Responsibilities:
 
 ### 2.2 Model package
 
-This package should hold analysis-domain concepts:
-
-- source kinds
-- sink kinds
-- taint labels
-- flow descriptions
-- result summaries
-
-Responsibilities:
-
-- represent analysis intent
-- store taint metadata independently of the IR
-- support serialization or reporting later
+(removed) The analysis-domain model package was removed; the public API carries the minimal `DataValue` carrier and reporting is handled by the `report` package.
 
 ### 2.3 SootUp adapter package
 
@@ -143,7 +131,7 @@ Use cases:
 A practical package split for the codebase is:
 
 - `taint.example.api`
-- `taint.example.model`
+ (removed) `taint.example.model`
 - `taint.example.sootup`
 - `taint.example.analysis`
 - `taint.example.report`
@@ -161,11 +149,7 @@ The current `src/main/java` tree now reflects those boundaries with lightweight 
 	- `Sink`
 	- `AnalysisResult`
 	- `TaintFlow`
-- `taint.example.model`
-	- `SourceKind`
-	- `SinkKind`
-	- `ProgramTypeKind`
-	- `TaintState`
+	- (removed) `taint.example.model`
 - `taint.example.sootup`
 	- `BinaryProgramView`
 	- `BinaryClassModel`
