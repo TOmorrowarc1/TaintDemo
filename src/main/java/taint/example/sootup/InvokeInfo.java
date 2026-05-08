@@ -3,12 +3,11 @@ package taint.example.sootup;
 import java.util.List;
 import java.util.Optional;
 
-public interface InvokeView {
-    String calleeClassName();
-
-    String calleeMethodName();
-
-    String calleeSubSignature();
+/**
+ * Minimal invoke information exposed on demand.
+ */
+public interface InvokeInfo {
+    Optional<Ids.MethodId> resolvedCallee();
 
     List<Ids.ValueId> arguments();
 

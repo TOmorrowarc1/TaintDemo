@@ -2,14 +2,15 @@ package taint.example.sootup;
 
 import java.util.Optional;
 
-public interface ValueView {
+/**
+ * Lightweight metadata for a value id.
+ */
+public interface ValueInfo {
     Ids.ValueId valueId();
-
-    String displayText();
 
     Optional<String> typeName();
 
-    boolean isLocal();
-
     boolean isConstant();
+
+    boolean isParameter();
 }

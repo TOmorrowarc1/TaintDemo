@@ -151,10 +151,7 @@ The current `src/main/java` tree now reflects those boundaries with lightweight 
 	- `TaintFlow`
 	- (removed) `taint.example.model`
 - `taint.example.sootup`
-	- `BinaryProgramView`
-	- `BinaryClassModel`
-	- `BinaryMethodModel`
-	- `BinaryBodyModel`
+	- `IdRepository` (id-centric manager for method/stmt/value queries)
 - `taint.example.analysis`
 	- `FlowAnalyzer`
 - `taint.example.report`
