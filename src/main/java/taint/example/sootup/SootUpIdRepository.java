@@ -209,15 +209,47 @@ public final class SootUpIdRepository implements taint.example.analysis.Analysis
         }
     }
 
-    public DataValue registerSource(DataValue source) {
-        Ids.ValueId id = valueAlloc.nextId();
-        valueToId.put(source, id);
-        idToValue.put(id, source);
-        return source.withId(id);
+    public DataValue registerSource(String className, String methodName, int parameterIndex) {
+        Ids.MethodId mid = findMethod(className, methodName, null)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Method not found: " + className + "." + methodName));
+        SootMethod method = idToMethod.get(mid);
+        Object paramLocal = findParameterLocal(method, parameterIndex);
+        if (paramLocal == null) {
+            throw new IllegalArgumentException(
+                    "Parameter " + parameterIndex + " not found in " + className + "." + methodName);
+        }
+        Ids.ValueId valueId = mapValue(paramLocal);
+        return new DataValue(valueId, className, methodName, parameterIndex);
     }
 
-    public DataValue registerSink(DataValue sink) {
-        return registerSource(sink);
+    public DataValue registerSink(String className, String methodName, int parameterIndex) {
+        return registerSource(className, methodName, parameterIndex);
+    }
+
+    private Object findParameterLocal(SootMethod method, int parameterIndex) {
+        Body body = method.getBody();
+        for (Stmt stmt : body.getStmts()) {
+            if (!stmt.getDef().isPresent()) continue;
+            Object def = stmt.getDef().get();
+            for (Object use : stmt.getUses().collect(Collectors.toList())) {
+                if (isParameterRefAtIndex(use, parameterIndex)) {
+                    return def;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean isParameterRefAtIndex(Object value, int index) {
+        String name = value.getClass().getSimpleName();
+        if (!name.equals("JParameterRef")) return false;
+        try {
+            int idx = (int) value.getClass().getMethod("getIndex").invoke(value);
+            return idx == index;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     private void registerClass(SootClass sc) {
