@@ -1,10 +1,8 @@
 # Module Layout and Type System
 
-This document describes the intended structure of the demo after moving the background notes into the `docs/` directory.
+This document describes the structure of the demo project.
 
 ## 1. Repository layout
-
-The repository is intentionally small, but it now has a clearer separation between code and design notes:
 
 - `src/main/java/taint/example/Main.java` — demo entry point
 - `pom.xml` — Maven build definition
@@ -12,161 +10,128 @@ The repository is intentionally small, but it now has a clearer separation betwe
 - `docs/Jimple.md` — SootUp and Jimple background notes
 - `docs/Taint.md` — taint-analysis background notes
 - `docs/Module.md` — module and architecture notes
+- `docs/modules/` — per-package documentation
 
-This keeps the implementation path short while moving the larger design discussion into `docs/`.
+## 2. Package overview
 
-## 2. Recommended logical modules
+The project is a single Maven module with four logical packages:
 
-The current repository is still a single Maven module, but the code can be organized into logical packages so that a later split into real submodules remains easy.
+| Package | Role |
+|---|---|
+| `taint.example.api` | User-facing singleton (`Analyzer`) and data carriers (`DataValue`, `AnalysisResult`) |
+| `taint.example.sootup` | SootUp adapter (`SootUpIdRepository`) implementing `AnalysisGraph` |
+| `taint.example.analysis` | Taint engine: transfer function, worklist solver, postdominance |
+| `taint.example` | Demo entry point (`Main`) |
 
-### 2.1 API package
+### 2.1 `taint.example.api`
 
-This package should expose the user-facing builder API:
+User-facing API surface. The `Analyzer` singleton is the only entry point:
 
-- `TaintAnalysis`
-- `Source`
-- `Sink`
-- `AnalysisResult`
-- `TaintFlow`
+```java
+Set<DataValue> tainted = Analyzer.init("target/classes")
+    .source("taint.example.Foo", "bar", 0)
+    .sink("taint.example.Foo", "bar", 1)
+    .run();
+```
 
-Responsibilities:
+Types:
 
-- define the fluent configuration surface
-- keep source and sink declarations stable
-- hide SootUp implementation details from users
+| Type | Description |
+|---|---|
+| `Analyzer` | Singleton: `init(path)`, `source(class, method, param)`, `sink(class, method, param)`, `run()` |
+| `DataValue` | Immutable carrier: id, className, methodName, parameterIndex |
+| `AnalysisResult` | Legacy id-based result (retained for backward compatibility) |
 
-### 2.2 Model package
+### 2.2 `taint.example.sootup`
 
-(removed) The analysis-domain model package was removed; the public API carries the minimal `DataValue` carrier and reporting is handled by the `report` package.
+Adapts SootUp to the `AnalysisGraph` interface. Owns all IR interaction:
 
-### 2.3 SootUp adapter package
+| Type | Description |
+|---|---|
+| `SootUpIdRepository` | Implements `AnalysisGraph`; maps SootUp objects to stable ids |
+| `Ids` | Record ids (`ClassId`, `MethodId`, `StmtId`, `ValueId`) with allocators |
+| `ValueInfo` | Lightweight value metadata interface |
+| `InvokeInfo` | Invoke-site metadata interface |
+| `BranchInfo` | Branch-site metadata interface |
+| `ReturnInfo` | Return-site metadata interface |
 
-This package should adapt the SootUp binary-analysis model into the taint engine:
+### 2.3 `taint.example.analysis`
 
-- `View`
-- `SootClass`
-- `SootMethod`
-- `Body`
-- `StmtGraph`
-- `Stmt`
-- `Value`
+Pure id-based taint engine with no SootUp dependency:
 
-Responsibilities:
-
-- load compiled binaries from the configured folder
-- resolve classes and methods
-- extract bodies and statements
-- normalize IR details for the analysis core
-
-### 2.4 Analysis package
-
-This package should implement the actual propagation logic:
-
-- source matching
-- statement interpretation
-- propagation through assignments
-- return-value flow
-- sink detection
-- fixed-point iteration over control flow
-
-Responsibilities:
-
-- track taint state
-- compute whether configured sinks are tainted
-- produce a result object with sink-taint status and preserved ids
-
-### 2.5 Reporting or demo package
-
-This package can keep the sample entry point and simple output formatting:
-
-- `Main`
-- console reporting
-- debug printing
-
-Responsibilities:
-
-- provide a runnable demo
-- help validate the analysis logic quickly
-- stay lightweight and replaceable
+| Type | Description |
+|---|---|
+| `AnalysisGraph` | Interface the engine reads from |
+| `FlowAnalyzer` | Interface: `init(methodId, sources, sinks)` → `analyzeResult()` |
+| `IntraproceduralAnalyzer` | Worklist fixed-point solver implementing `FlowAnalyzer` |
+| `CFGAnalyzer` | Postdominance tree (Cooper-Harvey-Kennedy) |
+| `TransferFunction` | Per-statement taint propagation rules |
+| `TaintLabel`, `ValueTaintState`, `WorklistState`, `PcToken`, `SafePostDominator` | Internal data types |
 
 ## 3. Type system split
 
-The project uses two different type systems, and keeping them separate is important.
+The project uses two independent type systems that must not be conflated.
 
 ### 3.1 Program type system
 
-This is the type information carried by Java bytecode and Jimple values:
+Carried by Java bytecode and Jimple values:
 
-- primitive types such as `int` and `boolean`
-- reference types such as classes, interfaces, and arrays
-- `void` for methods that return nothing
+- Primitive types (`int`, `boolean`, etc.)
+- Reference types (classes, interfaces, arrays)
+- `void`
 
-These types are visible through SootUp value and method metadata.
-
-Use cases:
-
-- determining whether a value can be returned
-- inspecting parameter and local variable types
-- distinguishing scalar values from reference values
+Visible through SootUp's `Value.getType()` and method metadata. Used for parameter matching and value classification.
 
 ### 3.2 Taint abstract type system
 
-This is the analysis-side state used to track information flow:
+Analysis-side state for tracking information flow:
 
-- `untainted`
-- `tainted`
-- `unknown` if needed
-- `sanitized` if sanitizers are added later
+- `TaintLabel`: `UNTAINT` | `TAINT`
+- `PcToken`: implicit-flow marker scoped to a branch's postdominator
+- `ValueTaintState`: combines data label + active pc-tokens
 
-This type system is not the same as Java typing. It is an abstract domain used by the analysis engine.
+This is an abstract domain orthogonal to Java typing.
 
-Use cases:
+## 4. Data flow across layers
 
-- marking source values
-- propagating labels through assignments and returns
-- checking whether a sink receives tainted data
+```
+User
+  │  Analyzer.init(path) / .source() / .sink() / .run()
+  ▼
+api.Analyzer
+  │  calls SootUpIdRepository.registerSource/Sink
+  │  creates IntraproceduralAnalyzer
+  ▼
+analysis.IntraproceduralAnalyzer (via FlowAnalyzer)
+  │  reads AnalysisGraph (id-based, no SootUp types)
+  │  runs worklist fixed-point
+  ▼
+analysis.TransferFunction / CFGAnalyzer
+  │  reads AnalysisGraph for uses/defs/successors/branchInfo
+  ▼
+sootup.SootUpIdRepository (implements AnalysisGraph)
+  │  maps SootUp Stmt/Value → stable ids
+  │  returns id-based results
+  ▼
+SootUp (JavaView, Body, StmtGraph)
+```
 
-## 4. Suggested package split
+Key invariant: the analysis layer never imports or touches SootUp types. All communication goes through the `AnalysisGraph` interface using stable ids.
 
-A practical package split for the codebase is:
+## 5. Source and sink registration
 
-- `taint.example.api`
- (removed) `taint.example.model`
-- `taint.example.sootup`
-- `taint.example.analysis`
-- `taint.example.report`
+When the user calls `Analyzer.source(className, methodName, parameterIndex)`:
 
-This keeps the current project as a single Maven module while creating clear boundaries for later refactoring.
+1. `SootUpIdRepository` finds the method by class and method name.
+2. Scans the method body for identity statements binding `@parameterN` to a local variable.
+3. Maps that local variable to a stable `ValueId` via `mapValue()`.
+4. Returns a `DataValue` carrying the allocated id.
 
-## 4.1 Concrete source tree boundaries
+This ensures the registered `ValueId` is the **same** id that `usesOf()`/`defsOf()` will return during analysis, so taint propagation connects correctly.
 
-The current `src/main/java` tree now reflects those boundaries with lightweight public contracts:
+## 6. Why this layout works
 
-- `taint.example.api`
-	- `TaintConfiguration`
-	- `TaintAnalysis`
-	- `Source`
-	- `Sink`
-	- `AnalysisResult`
-	- `TaintFlow`
-	- (removed) `taint.example.model`
-- `taint.example.sootup`
-	- `IdRepository` (id-centric manager for method/stmt/value queries)
-- `taint.example.analysis`
-	- `FlowAnalyzer`
-	- `IntraproceduralAnalyzer`
-- `taint.example.report`
-	- `ResultPrinter`
-
-These interfaces are intentionally small so that each layer can later gain an implementation without changing the overall shape of the project.
-
-## 5. Why this layout works
-
-This layout matches the goals stated in the README:
-
-- the analysis works on compiled binaries, not source rewriting
-- SootUp stays isolated as the binary IR backend
-- the taint logic remains independent from the loading and reporting layers
-- the demo can grow incrementally without a large early redesign
-
-In short, the repository should remain simple at the root, but the internal responsibilities should already be separated by concern.
+- The `Analyzer` singleton hides all internal machinery behind a fluent builder API.
+- SootUp stays isolated as the binary IR backend behind `AnalysisGraph`.
+- The taint engine is independent, testable with fake graphs, and operates purely on ids.
+- The demo can grow incrementally (inter-procedural analysis, path reconstruction) without changing the `Analyzer` surface.

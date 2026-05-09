@@ -30,6 +30,7 @@ Description: SootUp-backed adapter that implements `AnalysisGraph`. Provides a c
 - Implements `taint.example.analysis.AnalysisGraph`.
 - Backed by SootUp's `JavaView` and `JavaClassPathAnalysisInputLocation`.
 - Manages lazy, deterministic bidirectional mappings: `SootMethod ↔ MethodId`, `Stmt ↔ StmtId`, `Object ↔ ValueId`.
+- The `valueToId` map stores actual SootUp `Value` objects (not `DataValue`), ensuring registered source/sink ids align with those returned by `usesOf()`/`defsOf()`.
 
 ## 2. AnalysisGraph Implementation
 
@@ -53,15 +54,22 @@ All `AnalysisGraph` methods are implemented:
 
 ## 3. Initialization and Registration
 
-- `initialize(Path binaryPath)`:
-  - Creates `JavaClassPathAnalysisInputLocation` and `JavaView`.
-  - Walks `.class` files under `binaryPath`, registers all methods from discovered classes.
-  - Must be called before any query.
+### `initialize(Path binaryPath)`
+- Creates `JavaClassPathAnalysisInputLocation` and `JavaView`.
+- Walks `.class` files under `binaryPath`, registers all methods from discovered classes.
+- Must be called before any query.
 
-- `registerSource(DataValue)` / `registerSink(DataValue)`:
-  - Allocate a fresh `ValueId` for a user-declared source/sink `DataValue`.
-  - Returns a new `DataValue` with the assigned id (via `withId()`).
-  - Both methods are identical — sinks reuse source registration.
+### `registerSource(String className, String methodName, int parameterIndex)`
+1. Finds the method by class and method name via `findMethod()`.
+2. Scans the method body for identity statements (where `JParameterRef` with the given index is used).
+3. Gets the def (local variable) of that identity statement — this is the SootUp `Value` representing the parameter.
+4. Maps it to a `ValueId` using `mapValue()` (same function used by `usesOf()`/`defsOf()`).
+5. Returns a `DataValue` with the allocated id, className, methodName, and parameterIndex.
+
+### `registerSink(String className, String methodName, int parameterIndex)`
+- Delegates to `registerSource()` (identical logic).
+
+Key property: the `ValueId` returned by registration is the **same** `ValueId` that the analysis engine will see when querying `usesOf()`/`defsOf()`, because both go through `mapValue()` on the same SootUp `Value` object.
 
 ## 4. Lazy Mapping Strategy
 
@@ -69,7 +77,7 @@ All mappings are created on first access and remain stable:
 
 - **Method mapping**: populated during `initialize()` via `registerClass()`.
 - **Statement mapping**: populated lazily when `statementsOf()` or CFG queries are first called for a method. Uses `computeIfAbsent` for idempotent allocation.
-- **Value mapping**: populated lazily by `usesOf()` / `defsOf()` / `invokeInfo()`. Also uses `computeIfAbsent`.
+- **Value mapping**: populated lazily by `usesOf()` / `defsOf()` / `invokeInfo()` / `registerSource()` / `registerSink()`. Uses `computeIfAbsent`.
 
 Bidirectional invariants:
 - `stmtToId` and `idToStmt` always have equal size (bijection).
@@ -101,3 +109,4 @@ Package-private accessors (prefixed `_test_`) allow tests to verify projections 
 - Analysis gets exactly what it needs: use/def, CFG edges, value metadata, and optional semantic views.
 - Control-flow analysis (postdominance) is the analysis layer's responsibility, not sootup's.
 - SootUp-specific reflection is isolated within this adapter; the analysis layer never touches SootUp types.
+- `registerSource`/`registerSink` resolve actual SootUp `Value` objects, ensuring id alignment with the analysis engine.

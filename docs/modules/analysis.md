@@ -13,7 +13,7 @@ Description: The analysis engine owns taint semantics and control-flow propagati
   - Implement transfer functions per statement type.
   - Compute control-flow analysis (postdominance, ipdom) from the CFG.
   - Run worklist fixed-point iteration.
-  - Maintain sink-oriented results for a single method.
+  - Return tainted sink ids for a single method.
 
 ## 2. Core Types
 
@@ -81,17 +81,17 @@ Description: The analysis engine owns taint semantics and control-flow propagati
 - Rules applied in order:
   1. **Use-def propagation**: If any use is tainted, propagate taint (including accumulated pc-tokens) to all defs.
   2. **Branch pc-token creation**: If the statement is a branch (`branchInfo` present) and its condition uses tainted values, create a `PcToken` scoped to `effectivePostDominator(stmt)` and attach it to all defs.
-  3. **Pc-token expiration**: For each value, check if any active pc-token's scope ends at the current statement's effective postdominator. Expired tokens are removed and converted to data-taint (`TAINT`).
+  3. **Pc-token expiration**: For each value, check if any active pc-token's scope ends at the current statement. Expired tokens are removed and converted to data-taint (`TAINT`).
 
 ### IntraproceduralAnalyzer
 - Implements `FlowAnalyzer`.
 - Runs worklist fixed-point algorithm over a single method's CFG.
 - Lifecycle:
-  - `init(methodId, sources, sinks)` — sets up `CFGAnalyzer`, `TransferFunction`, initial taint state, and worklist.
-  - `analyzeResult()` — triggers analysis on first call (lazy), returns `AnalysisResult`.
+  - `init(methodId, sources, sinks)` — sets up `CFGAnalyzer`, `TransferFunction`, empty initial states.
+  - `analyzeResult()` — triggers analysis on first call (lazy), returns `Set<Ids.ValueId>` (tainted sinks).
 - Worklist algorithm:
-  1. Initialize all statements with empty taint state; mark entry with initial tainted values.
-  2. Seed worklist with entry statement.
+  1. Initialize all statements with empty taint state.
+  2. Seed worklist with entry; merge initial taint as boundary input at entry.
   3. While worklist not empty: pop stmt, apply transfer, if state changed update and enqueue successors.
   4. After convergence, collect tainted sinks from final statement states.
 
