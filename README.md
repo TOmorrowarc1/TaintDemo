@@ -46,67 +46,30 @@ The engine tracks whether tainted data originating from any source can reach any
 
 ## User-facing API
 
-The intended API is builder-based and chainable:
+The current API is id-based and minimal:
 
 ```java
-TaintAnalysis engine = TaintAnalysis.builder()
-    .addSource(Source.methodParameter("com.example.App", "processData", 0))
-    .addSource(Source.methodReturn("com.example.User", "getName"))
-    .addSink(Sink.methodParameter("java.io.FileWriter", "write", 0))
-    .addSink(Sink.methodReturn("com.example.API", "publishToWeb"))
-    .build();
+TaintAnalysis engine = ...;
+engine.addSource(new Ids.ValueId(1));
+engine.addSink(new Ids.ValueId(2));
+AnalysisResult result = engine.run();
 ```
 
 ### API meaning
 
-#### `TaintAnalysis.builder()`
-Creates a new analysis configuration builder.
+#### `TaintAnalysis.addSource(Ids.ValueId source)`
+Marks a value id as a source for the current analysis run.
 
-#### `.addSource(Source.methodParameter(className, methodName, index))`
-Marks a parameter of a method as a taint source.
+#### `TaintAnalysis.addSink(Ids.ValueId sink)`
+Marks a value id as a sink for the current analysis run.
 
-- `className`: fully qualified class name
-- `methodName`: the method name
-- `index = 0`: the first parameter
-- useful for user inputs, network data, external reads, etc.
+#### `TaintAnalysis.run()`
+Runs the analysis and returns an `AnalysisResult`.
 
-Example:
-- `Source.methodParameter("com.example.App", "processData", 0)`
+### Meaning of ids
 
-#### `.addSource(Source.methodReturn(className, methodName))`
-Marks the return value of a method as a taint source.
-
-- Useful for methods that read sensitive data (e.g., password readers, file readers).
-
-Example:
-- `Source.methodReturn("com.example.Security", "readPassword")`
-
-#### `.addSource(Source.type(typeName))`
-Marks all values of a specific type as tainted.
-
-Example:
-- `Source.type("java.lang.String")`
-
-This means every `String` encountered by the analysis can be treated as a source.
-
-#### `.addSink(Sink.methodParameter(className, methodName, index))`
-Marks a parameter of a method as a sink.
-
-- Detects whether tainted data flows into this parameter.
-
-Example:
-- `Sink.methodParameter("java.io.FileWriter", "write", 0)`
-
-#### `.addSink(Sink.methodReturn(className, methodName))`
-Marks the return value of a method as a sink.
-
-- Detects whether tainted data escapes through this return value.
-
-Example:
-- `Sink.methodReturn("com.example.API", "publishToWeb")`
-
-#### `.build()`
-Creates the configured `TaintAnalysis` instance.
+The demo currently assumes source and sink ids are already known within a single method.
+Cross-method resolution is intentionally out of scope.
 
 ---
 
@@ -115,29 +78,23 @@ Creates the configured `TaintAnalysis` instance.
 The intended workflow is:
 
 1. Build the project binaries.
-2. Place the compiled application under the configured binary folder.
-3. Identify and register all taint sources (entry points of sensitive data).
-4. Identify and register all taint sinks (observation or leakage points).
-5. Run the analysis to detect source-to-sink flows.
-6. Inspect the reported taint paths and statistics.
+2. Resolve the relevant ids for the current method.
+3. Register source ids.
+4. Register sink ids.
+5. Run the analysis.
+6. Inspect which sinks are tainted.
 
 ### Example
 
 ```java
-TaintAnalysis analysis = TaintAnalysis.builder()
-    .addSource(Source.methodParameter("com.example.App", "processInput", 0))
-    .addSource(Source.methodReturn("com.example.User", "getPassword"))
-    .addSink(Sink.methodParameter("java.io.FileWriter", "write", 0))
-    .addSink(Sink.methodReturn("com.example.API", "sendToRemote"))
-    .build();
-
+TaintAnalysis analysis = ...;
 AnalysisResult result = analysis.run();
 ```
 
 The result object exposes:
-- whether any source-to-sink flow was detected,
-- which sources reached which sinks (pair-only; the current public API records source/sink ids and mappings but does not reconstruct statement-level paths),
-- summary statistics (number of flows, methods involved, etc.).
+- whether any configured sink was tainted,
+- which configured sinks are tainted,
+- the tainted sink ids and the preserved id-to-value mapping.
 
 ---
 
@@ -169,11 +126,11 @@ For more APIs and details on SootUp, see the `docs/Jimple.md` notes.
 
 ## Analysis model
 
-This demo focuses on **scalar taint analysis** — tracking taint through:
+This demo focuses on **scalar taint analysis** within a single method — tracking taint through:
 
 - locals, parameters, and return values,
 - direct assignments and simple expressions,
-- method calls (propagation through call boundaries).
+- method calls treated conservatively as tainted when their arguments are tainted.
 
 It supports:
 

@@ -72,8 +72,8 @@ This package should implement the actual propagation logic:
 Responsibilities:
 
 - track taint state
-- compute reachable flows
-- produce a result object with paths and statistics
+- compute whether configured sinks are tainted
+- produce a result object with sink-taint status and preserved ids
 
 ### 2.5 Reporting or demo package
 
@@ -154,6 +154,7 @@ The current `src/main/java` tree now reflects those boundaries with lightweight 
 	- `IdRepository` (id-centric manager for method/stmt/value queries)
 - `taint.example.analysis`
 	- `FlowAnalyzer`
+	- `IntraproceduralAnalyzer`
 - `taint.example.report`
 	- `ResultPrinter`
 

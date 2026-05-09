@@ -1,41 +1,54 @@
 # taint.example.api
 
-Description: User-facing configuration and execution contracts. The public surface is intentionally minimal: declare source and sink data values, then call `run()` to get an id-based result.
+Description: User-facing configuration and execution contracts. The public surface is intentionally minimal: declare source and sink values, then call `run()` to get a sink-taint result.
 
-## Interface Overview
+## 1. Interface Overview
 
-- `TaintAnalysis extends TaintConfiguration`
-  - `TaintAnalysis addSource(DataValue source)`
-  - `TaintAnalysis addSink(DataValue sink)`
-  - `AnalysisResult run()`
+### TaintAnalysis
+- Interface for configuring and running taint analysis.
+- Methods:
+  - `TaintAnalysis addSource(Ids.ValueId source)` — register a taint source.
+  - `TaintAnalysis addSink(Ids.ValueId sink)` — register a taint sink.
+  - `AnalysisResult run()` — execute analysis and return results.
 
-- `DataValue`
-  - `Ids.ValueId id()` (may be absent for user-declared values before allocation)
-  - `boolean hasId()`
-  - `String className()`
-  - `String methodName()`
-  - `int parameterIndex()`
-  - `DataValue withId(Ids.ValueId id)`
+### AnalysisResult
+- Immutable, id-based, sink-oriented result.
+- Constructor takes: `valuesById`, `sourceIds`, `sinkIds`, `taintedSinkIds`.
+- All collections are frozen (unmodifiable).
+- Methods:
+  - `boolean hasFlow()` — true if any sink is tainted.
+  - `Map<Ids.ValueId, DataValue> valuesById()` — registered values keyed by id.
+  - `Set<Ids.ValueId> sourceIds()` — configured source ids.
+  - `Set<Ids.ValueId> sinkIds()` — configured sink ids.
+  - `Set<Ids.ValueId> taintedSinkIds()` — subset of sinks determined to be tainted.
+  - `Optional<DataValue> value(Ids.ValueId id)` — lookup a single value.
+  - `boolean sinkIsTainted(Ids.ValueId sinkId)` — check one sink.
 
-- `AnalysisResult`
-  - `boolean hasFlow()`
-  - `Map<Ids.ValueId, DataValue> valuesById()`
-  - `Map<Ids.ValueId, Set<Ids.ValueId>> sourceToSinkIds()`
-  - `Map<Ids.ValueId, Set<Ids.ValueId>> sinkToSourceIds()`
-  - `Set<Ids.ValueId> sourceIds()`
-  - `Set<Ids.ValueId> sinkIds()`
-  - `Optional<DataValue> value(Ids.ValueId id)`
+### DataValue
+- Immutable descriptor for a source or sink value.
+- Fields:
+  - `id` — nullable `Ids.ValueId` (absent before allocation).
+  - `className` — fully qualified class name.
+  - `methodName` — method name.
+  - `parameterIndex` — zero-based parameter index.
+- Constructors:
+  - `DataValue(className, methodName, parameterIndex)` — no id.
+  - `DataValue(id, className, methodName, parameterIndex)` — with id.
+- Methods:
+  - `Ids.ValueId id()`, `boolean hasId()`, `String className()`, `String methodName()`, `int parameterIndex()`.
+  - `DataValue withId(Ids.ValueId newId)` — returns a copy with the given id.
 
-## Result Semantics
+## 2. Result Semantics
 
-The analysis result is id-based and bidirectional.
+- `taintedSinkIds()` answers which configured sinks were determined to be tainted.
+- `sinkIsTainted(sinkId)` checks one sink at a time.
+- `sourceIds()` and `sinkIds()` preserve the configured ids for display and lookup.
+- `valuesById()` preserves the original `DataValue` descriptions for configured ids.
+- `hasFlow()` is a convenience shortcut for `!taintedSinkIds().isEmpty()`.
 
-- `sourceToSinkIds()` answers which sinks are reachable from a source id.
-- `sinkToSourceIds()` answers which sources can reach a sink id.
-- `valuesById()` preserves the original data descriptions for both sources and sinks.
+## 3. Design Notes
 
-## Design Notes
-
-- `DataValue` is the only public data carrier.
-- The analysis engine allocates ids and keeps them in the result.
-- The report layer can reconstruct human-readable answers from `AnalysisResult`.
+- The analysis engine produces a sink-oriented result rather than source-sink pair tracking.
+- Single-method (intra-procedural) analysis is the only supported scope in the current implementation.
+- Cross-method invoke handling is conservative: if any argument is tainted, the invoke result is treated as tainted.
+- The report layer (`taint.example.report`) reconstructs human-readable answers from `AnalysisResult`.

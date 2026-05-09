@@ -1,51 +1,103 @@
 # taint.example.sootup
 
-Description: Compact adapter contracts for the SootUp backend. The package now exposes a minimal id-anchored view focused on the data the analysis actually needs: ids, CFG edges, and use/def queries. Semantic details (invokes, branches, returns) are provided via optional lightweight info views and a control-dependence extension for precise implicit-flow handling.
+Description: SootUp-backed adapter that implements `AnalysisGraph`. Provides a compact, id-anchored view of the program focused on what the analysis engine needs: stable ids, CFG edges, use/def queries, and optional semantic info views for invokes, branches, and returns.
 
-## Interface Overview (minimal core)
+## 1. Core Types
 
-- `IdRepository` — id-centric manager exposing flat, efficient id-based queries:
-  - `String inputLocation()`
-  - `List<Ids.MethodId> allMethods()`
-  - `Optional<Ids.MethodId> findMethod(Ids.MethodId)`
-  - `Optional<Ids.MethodId> findMethod(String className, String methodName, String subSignature)`
-  - `Optional<Ids.ClassId> classOf(Ids.MethodId)`
-  - `List<Ids.StmtId> statementsOf(Ids.MethodId)`
-  - `Ids.StmtId entryOf(Ids.MethodId)`
-  - `List<Ids.StmtId> predecessors(Ids.StmtId)`
-  - `List<Ids.StmtId> successors(Ids.StmtId)`
-  - `List<Ids.ValueId> usesOf(Ids.StmtId)`
-  - `List<Ids.ValueId> defsOf(Ids.StmtId)`
-  - `Optional<ValueInfo> valueInfo(Ids.ValueId)`
-  - `Optional<InvokeInfo> invokeInfo(Ids.StmtId)`
-  - `Optional<BranchInfo> branchInfo(Ids.StmtId)`
-  - `Optional<ReturnInfo> returnInfo(Ids.StmtId)
+### Ids
+- Record-based stable identifiers with thread-safe allocators.
+- Records: `ClassId(long)`, `MethodId(long)`, `StmtId(long)`, `ValueId(long)`.
+- Allocators: `ClassIdAllocator`, `MethodIdAllocator`, `StmtIdAllocator`, `ValueIdAllocator` — each backed by `AtomicLong`.
 
-## Semantic extension interfaces (optional)
+### ValueInfo
+- Interface for lightweight value metadata.
+- Methods: `valueId()`, `typeName()` (`Optional<String>`), `isConstant()`, `isParameter()`.
 
-- `ValueInfo` — minimal value metadata: id, optional typeName, isConstant, isParameter.
-- `InvokeInfo` — resolved callee id (optional), argument ids, optional receiver id.
-- `BranchInfo` — conditionUses(), branchTargets(), helper `isSwitchLike()`.
-- `ReturnInfo` — optional returned value id.
+### InvokeInfo
+- Interface for invoke-site metadata.
+- Methods: `resolvedCallee()` (`Optional<MethodId>`), `arguments()` (`List<ValueId>`), `receiver()` (`Optional<ValueId>`).
 
-## Registration & ID Allocation
+### BranchInfo
+- Interface for branch-site metadata.
+- Methods: `conditionUses()` (`List<ValueId>`), `branchTargets()` (`List<StmtId>`).
+- Default: `isSwitchLike()` returns true when `branchTargets().size() > 2`.
 
- `SourceSinkInitializer` (optional) — allows the analysis layer to coordinate id allocation for sources and sinks and initialize the adapter view. Adapter may implement this to ensure stable id mapping across the entire analysis session.
+### ReturnInfo
+- Interface for return-site metadata.
+- Method: `returnedValue()` (`Optional<ValueId>`).
 
-## Why this contract
+### SootUpIdRepository
+- Implements `taint.example.analysis.AnalysisGraph`.
+- Backed by SootUp's `JavaView` and `JavaClassPathAnalysisInputLocation`.
+- Manages lazy, deterministic bidirectional mappings: `SootMethod ↔ MethodId`, `Stmt ↔ StmtId`, `Object ↔ ValueId`.
 
- Adapter may optionally implement `SourceSinkInitializer` to coordinate id assignment with the analysis layer at startup.
-- Analysis gets exactly what it needs: use/def, CFG edges, value types, and optional semantic views when available.
-- Control-flow analysis (ipdom, postdominance) is responsibility of the analysis layer, not sootup. This keeps sootup focused on raw IR representation.
+## 2. AnalysisGraph Implementation
 
-## Design rationale
+All `AnalysisGraph` methods are implemented:
 
-- sootup exposes only the raw CFG edges (predecessors/successors) and metadata (uses/defs, value info, optional invoke/branch/return info).
-- The analysis layer computes higher-level properties (like immediate postdominators) using the CFG as needed.
-- Adapter may optionally implement `SourceSinkRegistrar` to coordinate id assignment with the analysis layer at startup.
+| Method | Implementation Notes |
+|---|---|
+| `inputLocation()` | Returns the configured classpath string. |
+| `allMethods()` | Returns all discovered `MethodId`s. |
+| `findMethod(MethodId)` | Round-trip lookup by id. |
+| `findMethod(className, methodName, subSignature)` | Linear scan matching class name, method name substring, and optional sub-signature. |
+| `classOf(MethodId)` | Returns `Optional<ClassId>` derived from class name hash. |
+| `statementsOf(MethodId)` | Lazily maps `Stmt` objects from `Body.getStmts()` to stable `StmtId`s. Preserves body order. |
+| `entryOf(MethodId)` | Returns first statement id, or allocates a fresh id if method is empty. |
+| `successors(StmtId)` / `predecessors(StmtId)` | Proxies to `StmtGraph.successors/predecessors`, mapping `Stmt → StmtId`. |
+| `usesOf(StmtId)` / `defsOf(StmtId)` | Extracts `Stmt.getUses()` and `Stmt.getDef()`, mapping each value to a `ValueId`. |
+| `valueInfo(ValueId)` | Best-effort metadata: type name via reflection, constant/parameter detection via class-name and textual heuristics. |
+| `invokeInfo(StmtId)` | Extracts `AbstractInvokeExpr` when present; resolves callee via signature matching against registered methods. |
+| `branchInfo(StmtId)` | Exposed only when `successors > 1`; condition uses = `usesOf(stmtId)`, targets = `successors(stmtId)`. |
+| `returnInfo(StmtId)` | Exposed for statements whose text starts with `"return"`; returned value is first use if present. |
 
-## Migration notes
+## 3. Initialization and Registration
 
-- Old fine-grained `StmtView`, `ValueView`, `InvokeView`, and `StmtKind` were removed in favor of id-based queries and optional info views.
-- `ControlDependenceProvider` was removed; control-flow analysis (ipdom, etc.) is now part of the analysis layer's `CfgAnalyzer`.
-- Adapters must map SootUp objects to stable ids and implement `IdRepository` methods.
+- `initialize(Path binaryPath)`:
+  - Creates `JavaClassPathAnalysisInputLocation` and `JavaView`.
+  - Walks `.class` files under `binaryPath`, registers all methods from discovered classes.
+  - Must be called before any query.
+
+- `registerSource(DataValue)` / `registerSink(DataValue)`:
+  - Allocate a fresh `ValueId` for a user-declared source/sink `DataValue`.
+  - Returns a new `DataValue` with the assigned id (via `withId()`).
+  - Both methods are identical — sinks reuse source registration.
+
+## 4. Lazy Mapping Strategy
+
+All mappings are created on first access and remain stable:
+
+- **Method mapping**: populated during `initialize()` via `registerClass()`.
+- **Statement mapping**: populated lazily when `statementsOf()` or CFG queries are first called for a method. Uses `computeIfAbsent` for idempotent allocation.
+- **Value mapping**: populated lazily by `usesOf()` / `defsOf()` / `invokeInfo()`. Also uses `computeIfAbsent`.
+
+Bidirectional invariants:
+- `stmtToId` and `idToStmt` always have equal size (bijection).
+- `valueToId` and `idToValue` always have equal size (bijection).
+- `methodToId` and `idToMethod` always have equal size (bijection).
+
+## 5. Test Infrastructure
+
+Package-private accessors (prefixed `_test_`) allow tests to verify projections against the internal SootUp `View`:
+
+- `_test_stmtToId()`, `_test_idToStmt()` — statement mappings.
+- `_test_valueToId()`, `_test_idToValue()` — value mappings.
+- `_test_methodToId()`, `_test_idToMethod()` — method mappings.
+- `_test_stmtBody()` — stmt-to-body association.
+- `_test_view()` — the underlying SootUp `View`.
+
+`SootupGoldenTest` validates:
+- Initialization sets input location and creates view.
+- Method discovery and lookup are consistent with the internal view.
+- Statement mapping is lazy, order-preserving, and bijective.
+- CFG neighbors are exact projections of the internal `StmtGraph`.
+- Uses/defs and `valueInfo` are projections of the internal view.
+- Invoke/branch/return info are correctly surfaced.
+- Mappings remain bijective after repeated queries.
+
+## 6. Design Rationale
+
+- `SootUpIdRepository` implements `AnalysisGraph` directly — no separate `IdRepository` interface.
+- Analysis gets exactly what it needs: use/def, CFG edges, value metadata, and optional semantic views.
+- Control-flow analysis (postdominance) is the analysis layer's responsibility, not sootup's.
+- SootUp-specific reflection is isolated within this adapter; the analysis layer never touches SootUp types.

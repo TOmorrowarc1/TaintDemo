@@ -87,7 +87,7 @@ public final class TransferFunction {
         }
 
         // Handle pc-taint termination at scope end (statement or method exit)
-        SafePostDominator currentLocation = cfgAnalyzer.effectivePostDominator(stmtId);
+        SafePostDominator currentLocation = SafePostDominator.statement(stmtId);
         for (Map.Entry<Ids.ValueId, ValueTaintState> entry : outMap.entrySet()) {
             ValueTaintState state = entry.getValue();
             Set<PcToken> activeTokens = new HashSet<>(state.pcTokens());
