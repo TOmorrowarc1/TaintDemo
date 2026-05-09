@@ -35,6 +35,25 @@ public final class CFGAnalyzer {
     }
 
     /**
+     * Get the effective postdominator for a statement.
+     * Returns a SafePostDominator that is either:
+     * - A real statement (if ipdom exists in the CFG), or
+     * - A method exit marker (if ipdom only exists via virtual exit)
+     * 
+     * This abstraction hides the CFG implementation detail of virtual exit nodes
+     * and provides a clean way for the analysis layer to reason about scope boundaries.
+     */
+    public SafePostDominator effectivePostDominator(Ids.StmtId stmtId) {
+        Optional<Ids.StmtId> ipdom = immediatePostDominator(stmtId);
+        if (ipdom.isPresent()) {
+            return SafePostDominator.statement(ipdom.get());
+        } else {
+            // ipdom is virtual exit; return method exit marker
+            return SafePostDominator.methodExit();
+        }
+    }
+
+    /**
      * Build the postdominator tree once, lazily.
      */
     private PostdomTree ensurePostdomTree() {

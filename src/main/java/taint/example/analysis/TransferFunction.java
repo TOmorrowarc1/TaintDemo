@@ -9,20 +9,17 @@ import java.util.Optional;
 import java.util.Set;
 
 import taint.example.sootup.BranchInfo;
-import taint.example.sootup.SootUpIdRepository;
 import taint.example.sootup.Ids;
-import taint.example.sootup.InvokeInfo;
-import taint.example.sootup.ReturnInfo;
 
 /**
  * Transfer function: computes the output taint state given input state and a statement.
  * Handles data flow (uses/defs), implicit flow (pc-taint), and basic invoke semantics.
  */
 public final class TransferFunction {
-    private final SootUpIdRepository repo;
-    private final CfgAnalyzer cfgAnalyzer;
+    private final AnalysisGraph repo;
+    private final CFGAnalyzer cfgAnalyzer;
 
-    public TransferFunction(SootUpIdRepository repo, CfgAnalyzer cfgAnalyzer) {
+    public TransferFunction(AnalysisGraph repo, CFGAnalyzer cfgAnalyzer) {
         this.repo = Objects.requireNonNull(repo, "repo");
         this.cfgAnalyzer = Objects.requireNonNull(cfgAnalyzer, "cfgAnalyzer");
     }
@@ -75,48 +72,42 @@ public final class TransferFunction {
                 }
             }
 
-            // If condition is tainted and we have ipdom, create pc-token
+            // If condition is tainted, create pc-token with effective postdom
             if (conditionTainted) {
-                Optional<Ids.StmtId> ipdom = cfgAnalyzer.immediatePostDominator(stmtId);
-                if (ipdom.isPresent()) {
-                    PcToken pcToken = new PcToken(stmtId, taintedConditionUses, ipdom.get());
-                    // Propagate pc-token to all successor statements
-                    for (Ids.ValueId def : defs) {
-                        ValueTaintState defState = outMap.getOrDefault(def, ValueTaintState.untaint());
-                        Set<PcToken> newTokens = defState.pcTokens();
-                        newTokens.add(pcToken);
-                        outMap.put(def, new ValueTaintState(defState.dataLabel(), newTokens));
-                    }
+                SafePostDominator scopeEnd = cfgAnalyzer.effectivePostDominator(stmtId);
+                PcToken pcToken = new PcToken(stmtId, taintedConditionUses, scopeEnd);
+                // Propagate pc-token to all successor statements
+                for (Ids.ValueId def : defs) {
+                    ValueTaintState defState = outMap.getOrDefault(def, ValueTaintState.untaint());
+                    Set<PcToken> newTokens = defState.pcTokens();
+                    newTokens.add(pcToken);
+                    outMap.put(def, new ValueTaintState(defState.dataLabel(), newTokens));
                 }
             }
         }
 
-        // Handle pc-taint termination at ipdom
-        Optional<Ids.StmtId> ipdomOpt = cfgAnalyzer.immediatePostDominator(stmtId);
-        if (ipdomOpt.isPresent()) {
-            Ids.StmtId ipdom = ipdomOpt.get();
-            // If current stmt is at ipdom of a previous condition, merge pc-taint to data
-            for (Map.Entry<Ids.ValueId, ValueTaintState> entry : outMap.entrySet()) {
-                ValueTaintState state = entry.getValue();
-                Set<PcToken> activeTokens = new HashSet<>(state.pcTokens());
-                Set<PcToken> expiredTokens = new HashSet<>();
-                
-                for (PcToken token : activeTokens) {
-                    if (token.scopeEnded(stmtId)) {
-                        expiredTokens.add(token);
-                    }
+        // Handle pc-taint termination at scope end (statement or method exit)
+        SafePostDominator currentLocation = cfgAnalyzer.effectivePostDominator(stmtId);
+        for (Map.Entry<Ids.ValueId, ValueTaintState> entry : outMap.entrySet()) {
+            ValueTaintState state = entry.getValue();
+            Set<PcToken> activeTokens = new HashSet<>(state.pcTokens());
+            Set<PcToken> expiredTokens = new HashSet<>();
+            
+            for (PcToken token : activeTokens) {
+                if (token.scopeEnded(currentLocation)) {
+                    expiredTokens.add(token);
                 }
+            }
 
+            if (!expiredTokens.isEmpty()) {
+                // Merge expired tokens: convert pc-taint to data-taint
+                TaintLabel newLabel = state.dataLabel();
                 if (!expiredTokens.isEmpty()) {
-                    // Merge expired tokens: convert pc-taint to data-taint
-                    TaintLabel newLabel = state.dataLabel();
-                    if (!expiredTokens.isEmpty()) {
-                        newLabel = TaintLabel.TAINT; // pc-taint expires as data-taint
-                    }
-                    Set<PcToken> remainingTokens = new HashSet<>(activeTokens);
-                    remainingTokens.removeAll(expiredTokens);
-                    outMap.put(entry.getKey(), new ValueTaintState(newLabel, remainingTokens));
+                    newLabel = TaintLabel.TAINT; // pc-taint expires as data-taint
                 }
+                Set<PcToken> remainingTokens = new HashSet<>(activeTokens);
+                remainingTokens.removeAll(expiredTokens);
+                outMap.put(entry.getKey(), new ValueTaintState(newLabel, remainingTokens));
             }
         }
 

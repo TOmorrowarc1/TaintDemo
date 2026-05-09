@@ -9,19 +9,19 @@ import taint.example.sootup.Ids;
 /**
  * Program counter taint token representing a conditional branch that tainted
  * data depends on. Tracks: which condition stmt, which values it uses, and
- * its scope (until the immediate post-dominator).
+ * its scope (until the immediate post-dominator or method exit).
  */
 public final class PcToken {
     private final Ids.StmtId conditionStmtId;
     private final Set<Ids.ValueId> conditionUses;
-    private final Ids.StmtId ipdom;
+    private final SafePostDominator scopeEnd;
 
-    public PcToken(Ids.StmtId conditionStmtId, Set<Ids.ValueId> conditionUses, Ids.StmtId ipdom) {
+    public PcToken(Ids.StmtId conditionStmtId, Set<Ids.ValueId> conditionUses, SafePostDominator scopeEnd) {
         this.conditionStmtId = Objects.requireNonNull(conditionStmtId, "conditionStmtId");
         this.conditionUses = new HashSet<>(
             Objects.requireNonNull(conditionUses, "conditionUses")
         );
-        this.ipdom = Objects.requireNonNull(ipdom, "ipdom");
+        this.scopeEnd = Objects.requireNonNull(scopeEnd, "scopeEnd");
     }
 
     public Ids.StmtId conditionStmtId() {
@@ -32,15 +32,16 @@ public final class PcToken {
         return new HashSet<>(conditionUses);
     }
 
-    public Ids.StmtId ipdom() {
-        return ipdom;
+    public SafePostDominator scopeEnd() {
+        return scopeEnd;
     }
 
     /**
-     * Check if this pc-token's scope has ended at the given stmt.
+     * Check if this pc-token's scope has ended at the given postdominator.
+     * Token scope ends exactly when we reach the postdominatingly recorded in scopeEnd.
      */
-    public boolean scopeEnded(Ids.StmtId atStmt) {
-        return atStmt.value() >= ipdom.value();
+    public boolean scopeEnded(SafePostDominator currentLocation) {
+        return scopeEnd.equals(currentLocation);
     }
 
     @Override
@@ -50,16 +51,16 @@ public final class PcToken {
          PcToken other = (PcToken) o;
          return conditionStmtId.equals(other.conditionStmtId) &&
              conditionUses.equals(other.conditionUses) &&
-             ipdom.equals(other.ipdom);
+             scopeEnd.equals(other.scopeEnd);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(conditionStmtId, conditionUses, ipdom);
+        return Objects.hash(conditionStmtId, conditionUses, scopeEnd);
     }
 
     @Override
     public String toString() {
-        return "PcToken{cond=" + conditionStmtId + ", ipdom=" + ipdom + ", uses=" + conditionUses.size() + "}";
+        return "PcToken{cond=" + conditionStmtId + ", scopeEnd=" + scopeEnd + ", uses=" + conditionUses.size() + "}";
     }
 }
