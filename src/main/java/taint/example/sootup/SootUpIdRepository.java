@@ -26,7 +26,7 @@ import taint.example.api.DataValue;
  * - scans the input `target/classes` for .class files to discover methods
  * - mappings are created on first access
  */
-public final class SootUpIdRepository {
+public final class SootUpIdRepository implements taint.example.analysis.AnalysisGraph {
     private String inputLocation;
     private View view;
 
