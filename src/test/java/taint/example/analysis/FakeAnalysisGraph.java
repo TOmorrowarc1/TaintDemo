@@ -17,6 +17,7 @@ public final class FakeAnalysisGraph implements AnalysisGraph {
     private final Map<Ids.StmtId, List<Ids.StmtId>> succ = new HashMap<>();
     private final Map<Ids.StmtId, List<Ids.ValueId>> uses = new HashMap<>();
     private final Map<Ids.StmtId, List<Ids.ValueId>> defs = new HashMap<>();
+    private final Map<Ids.StmtId, BranchInfo> branchInfos = new HashMap<>();
 
     public FakeAnalysisGraph(Ids.MethodId methodId) {
         this.methodId = methodId;
@@ -26,6 +27,7 @@ public final class FakeAnalysisGraph implements AnalysisGraph {
     public void setSuccessors(Ids.StmtId s, List<Ids.StmtId> targets) { succ.put(s, new ArrayList<>(targets)); }
     public void setUses(Ids.StmtId s, List<Ids.ValueId> v) { uses.put(s, new ArrayList<>(v)); }
     public void setDefs(Ids.StmtId s, List<Ids.ValueId> v) { defs.put(s, new ArrayList<>(v)); }
+    public void setBranchInfo(Ids.StmtId s, BranchInfo info) { branchInfos.put(s, info); }
 
     @Override public List<Ids.MethodId> allMethods() { return List.of(methodId); }
     @Override public Optional<Ids.MethodId> findMethod(String className, String methodName, String subSignature) { return Optional.of(methodId); }
@@ -42,7 +44,7 @@ public final class FakeAnalysisGraph implements AnalysisGraph {
     @Override public List<Ids.ValueId> defsOf(Ids.StmtId stmtId) { return defs.getOrDefault(stmtId, List.of()); }
 
     @Override public Optional<InvokeInfo> invokeInfo(Ids.StmtId stmtId) { return Optional.empty(); }
-    @Override public Optional<BranchInfo> branchInfo(Ids.StmtId stmtId) { return Optional.empty(); }
+    @Override public Optional<BranchInfo> branchInfo(Ids.StmtId stmtId) { return Optional.ofNullable(branchInfos.get(stmtId)); }
     @Override public Optional<ReturnInfo> returnInfo(Ids.StmtId stmtId) { return Optional.empty(); }
 
     @Override public String inputLocation() { return "fake"; }
