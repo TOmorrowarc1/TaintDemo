@@ -9,7 +9,7 @@ import java.util.Optional;
 import java.util.Set;
 
 import taint.example.sootup.BranchInfo;
-import taint.example.sootup.IdRepository;
+import taint.example.sootup.SootUpIdRepository;
 import taint.example.sootup.Ids;
 import taint.example.sootup.InvokeInfo;
 import taint.example.sootup.ReturnInfo;
@@ -19,10 +19,10 @@ import taint.example.sootup.ReturnInfo;
  * Handles data flow (uses/defs), implicit flow (pc-taint), and basic invoke semantics.
  */
 public final class TransferFunction {
-    private final IdRepository repo;
+    private final SootUpIdRepository repo;
     private final CfgAnalyzer cfgAnalyzer;
 
-    public TransferFunction(IdRepository repo, CfgAnalyzer cfgAnalyzer) {
+    public TransferFunction(SootUpIdRepository repo, CfgAnalyzer cfgAnalyzer) {
         this.repo = Objects.requireNonNull(repo, "repo");
         this.cfgAnalyzer = Objects.requireNonNull(cfgAnalyzer, "cfgAnalyzer");
     }

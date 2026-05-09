@@ -9,7 +9,7 @@ import java.util.Optional;
 import java.util.Queue;
 import java.util.Set;
 
-import taint.example.sootup.IdRepository;
+import taint.example.sootup.SootUpIdRepository;
 import taint.example.sootup.Ids;
 
 /**
@@ -17,11 +17,11 @@ import taint.example.sootup.Ids;
  * Computed once per method and cached.
  */
 public final class CfgAnalyzer {
-    private final IdRepository repo;
+    private final SootUpIdRepository repo;
     private final Ids.MethodId methodId;
     private final Map<Ids.StmtId, Ids.StmtId> idomCache;
 
-    public CfgAnalyzer(IdRepository repo, Ids.MethodId methodId) {
+    public CfgAnalyzer(SootUpIdRepository repo, Ids.MethodId methodId) {
         this.repo = repo;
         this.methodId = methodId;
         this.idomCache = new HashMap<>();

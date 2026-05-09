@@ -9,7 +9,7 @@ import java.util.Objects;
 import java.util.Queue;
 import java.util.Set;
 
-import taint.example.sootup.IdRepository;
+import taint.example.sootup.SootUpIdRepository;
 import taint.example.sootup.Ids;
 
 /**
@@ -17,13 +17,13 @@ import taint.example.sootup.Ids;
  * Computes taint state at each statement within a single method.
  */
 public final class IntraproceduralAnalyzer {
-    private final IdRepository repo;
+    private final SootUpIdRepository repo;
     private final Ids.MethodId methodId;
     private final Map<Ids.ValueId, ValueTaintState> initialTaint;
     private final CfgAnalyzer cfgAnalyzer;
     private final TransferFunction transfer;
 
-    public IntraproceduralAnalyzer(IdRepository repo, Ids.MethodId methodId) {
+    public IntraproceduralAnalyzer(SootUpIdRepository repo, Ids.MethodId methodId) {
         this.repo = Objects.requireNonNull(repo, "repo");
         this.methodId = Objects.requireNonNull(methodId, "methodId");
         this.initialTaint = new HashMap<>();

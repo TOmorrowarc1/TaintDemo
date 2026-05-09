@@ -75,7 +75,8 @@ public final class ValueTaintState {
     @Override
     public boolean equals(Object o) {
         if (this == o) return true;
-        if (!(o instanceof ValueTaintState other)) return false;
+        if (!(o instanceof ValueTaintState)) return false;
+        ValueTaintState other = (ValueTaintState) o;
         return dataLabel == other.dataLabel && pcTokens.equals(other.pcTokens);
     }
 

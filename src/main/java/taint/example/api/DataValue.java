@@ -49,9 +49,10 @@ public final class DataValue {
         if (this == o) {
             return true;
         }
-        if (!(o instanceof DataValue other)) {
+        if (!(o instanceof DataValue)) {
             return false;
         }
+        DataValue other = (DataValue) o;
         return Objects.equals(id, other.id)
                 && parameterIndex == other.parameterIndex
                 && className.equals(other.className)

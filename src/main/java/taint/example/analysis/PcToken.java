@@ -46,10 +46,11 @@ public final class PcToken {
     @Override
     public boolean equals(Object o) {
         if (this == o) return true;
-        if (!(o instanceof PcToken other)) return false;
-        return conditionStmtId.equals(other.conditionStmtId) &&
-               conditionUses.equals(other.conditionUses) &&
-               ipdom.equals(other.ipdom);
+         if (!(o instanceof PcToken)) return false;
+         PcToken other = (PcToken) o;
+         return conditionStmtId.equals(other.conditionStmtId) &&
+             conditionUses.equals(other.conditionUses) &&
+             ipdom.equals(other.ipdom);
     }
 
     @Override

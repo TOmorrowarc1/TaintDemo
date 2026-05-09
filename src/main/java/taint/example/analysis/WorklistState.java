@@ -64,7 +64,8 @@ public final class WorklistState {
     @Override
     public boolean equals(Object o) {
         if (this == o) return true;
-        if (!(o instanceof WorklistState other)) return false;
+        if (!(o instanceof WorklistState)) return false;
+        WorklistState other = (WorklistState) o;
         return stmtId.equals(other.stmtId) && valueTainted.equals(other.valueTainted);
     }
 

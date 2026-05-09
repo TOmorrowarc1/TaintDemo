@@ -1,3 +1,4 @@
 .vscode/
 .metals/
 target/
+.m2_local/
